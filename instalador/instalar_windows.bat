@@ -12,13 +12,13 @@ echo.
 
 rem ---------------------------------------------------------- 1. Python 3.11, 3.12 ou 3.13
 rem So versoes com pacotes prontos (DuckDB, pyarrow). Python mais novo que 3.13 obriga a compilar e falha.
+rem Cada candidato so e aceito se a versao REAL dele estiver entre 3.11 e 3.13. Nao basta "py -3.13" rodar:
+rem o gerenciador de instalacao do Python 3.14+ pode atender "py -3.13" com outra versao (visto em campo: 3.15.2).
 set "PY="
 for %%v in (3.13 3.12 3.11) do (
-    if not defined PY py -%%v -c "import sys" >nul 2>&1 && set "PY=py -%%v"
+    if not defined PY call :testar_python py -%%v
 )
-if not defined PY (
-    python -c "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 1)" >nul 2>&1 && set "PY=python"
-)
+if not defined PY call :testar_python python
 if not defined PY (
     echo  [1/4] Python 3.11, 3.12 ou 3.13 nao encontrado.
     echo        Versoes mais novas que 3.13 ainda nao funcionam com a ferramenta.
@@ -118,3 +118,10 @@ echo  A instalacao NAO terminou. Copie as mensagens acima e envie ao administrad
 echo.
 if not defined GESTAO_SEM_PERGUNTAS pause
 endlocal
+exit /b
+
+rem ---------------------------------------------------------- sub-rotina: aceita o Python so se for 3.11 a 3.13
+:testar_python
+%* -c "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 1)" >nul 2>&1
+if not errorlevel 1 set "PY=%*"
+exit /b 0

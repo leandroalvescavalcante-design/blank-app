@@ -19,9 +19,13 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+      # 3.14 por ultimo = Python padrao do PATH, como num PC com Python novo demais (visto em campo: 3.15).
+      # O instalador tem de ignorar o 3.14 e montar o ambiente com o 3.12.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: |
+            3.12
+            3.14
 
       - name: Instalador do Windows
         if: runner.os == 'Windows'
@@ -38,6 +42,12 @@ jobs:
       - name: Instalador do Mac/Linux
         if: runner.os != 'Windows'
         run: bash instalador/instalar_mac_linux.sh
+
+      - name: Ambiente instalado usa Python 3.11 a 3.13
+        shell: bash
+        run: |
+          if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
+          $PY -c "import sys; print(sys.version); sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 1)"
 
       - name: Testes de mecânica no ambiente instalado
         shell: bash
