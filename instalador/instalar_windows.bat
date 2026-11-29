@@ -10,18 +10,22 @@ echo   Ferramenta de Gestao Industrial - instalacao
 echo  ==========================================================
 echo.
 
-rem ---------------------------------------------------------- 1. Python 3.11 ou mais novo
+rem ---------------------------------------------------------- 1. Python 3.11, 3.12 ou 3.13
+rem So versoes com pacotes prontos (DuckDB, pyarrow). Python mais novo que 3.13 obriga a compilar e falha.
 set "PY="
-py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >nul 2>&1 && set "PY=py -3"
-if not defined PY (
-    python -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >nul 2>&1 && set "PY=python"
+for %%v in (3.13 3.12 3.11) do (
+    if not defined PY py -%%v -c "import sys" >nul 2>&1 && set "PY=py -%%v"
 )
 if not defined PY (
-    echo  [1/4] Python 3.11 ou mais novo nao encontrado.
+    python -c "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 1)" >nul 2>&1 && set "PY=python"
+)
+if not defined PY (
+    echo  [1/4] Python 3.11, 3.12 ou 3.13 nao encontrado.
+    echo        Versoes mais novas que 3.13 ainda nao funcionam com a ferramenta.
     where winget >nul 2>&1
     if errorlevel 1 (
         echo.
-        echo  Instale o Python manualmente em https://www.python.org/downloads/
+        echo  Instale o Python 3.12 em https://www.python.org/downloads/release/python-3129/
         echo  e MARQUE a opcao "Add python.exe to PATH". Depois rode este instalador de novo.
         goto :falha
     )
@@ -29,7 +33,7 @@ if not defined PY (
     winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements
     if errorlevel 1 (
         echo.
-        echo  A instalacao do Python falhou. Instale manualmente em https://www.python.org/downloads/
+        echo  A instalacao do Python falhou. Instale o 3.12 em https://www.python.org/downloads/release/python-3129/
         goto :falha
     )
     echo.
@@ -41,6 +45,13 @@ for /f "delims=" %%v in ('%PY% -c "import platform; print(platform.python_versio
 echo  [1/4] Python %PYVER% encontrado.
 
 rem ---------------------------------------------------------- 2. ambiente isolado
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" -c "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 1)" >nul 2>&1
+    if errorlevel 1 (
+        echo  [2/4] Ambiente anterior com Python incompativel: recriando...
+        rmdir /s /q .venv
+    )
+)
 if not exist ".venv\Scripts\python.exe" (
     echo  [2/4] Criando o ambiente da ferramenta...
     %PY% -m venv .venv
