@@ -1,0 +1,61 @@
+name: Instalação (Windows, Mac, Linux)
+
+on:
+  push:
+    branches: [main, "ccr-*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  instalar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      GESTAO_SEM_PERGUNTAS: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalador do Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call instalador\instalar_windows.bat
+
+      - name: Firewall do Windows (regra do celular)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call instalador\liberar_firewall_windows.bat
+          netsh advfirewall firewall show rule name="Gestao Industrial - celular"
+
+      - name: Instalador do Mac/Linux
+        if: runner.os != 'Windows'
+        run: bash instalador/instalar_mac_linux.sh
+
+      - name: Testes de mecânica no ambiente instalado
+        shell: bash
+        run: |
+          if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
+          $PY -m pip install -q -r requirements-dev.txt
+          $PY -m pytest tests -q
+
+      - name: Abrir pelo iniciador e conferir as portas (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process cmd.exe -ArgumentList '/c', 'instalador\iniciar_windows.bat' -WindowStyle Hidden
+          .venv\Scripts\python.exe tests\e2e\fumaca_instalacao.py 240
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Abrir pelo iniciador e conferir as portas (Mac/Linux)
+        if: runner.os != 'Windows'
+        run: |
+          nohup bash instalador/iniciar_mac_linux.sh > iniciador.log 2>&1 &
+          .venv/bin/python tests/e2e/fumaca_instalacao.py 240 || { cat iniciador.log; exit 1; }
