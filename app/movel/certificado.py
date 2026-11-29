@@ -19,6 +19,9 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from app.movel import caminhos
 
+VALIDADE_DIAS = 397      # dentro do limite mais restrito praticado pelos navegadores (398 dias)
+RENOVAR_COM_DIAS = 30    # renova sozinho ao abrir, faltando 30 dias; os celulares não percebem (confiam na CA)
+
 
 def ips_locais() -> list[str]:
     ips = {"127.0.0.1"}
@@ -44,8 +47,15 @@ def _salvar_chave(chave, caminho):
 def garantir_ca():
     d = caminhos.tls()
     if (d / "ca.crt").exists() and (d / "ca.key").exists():
-        return (x509.load_pem_x509_certificate((d / "ca.crt").read_bytes()),
-                serialization.load_pem_private_key((d / "ca.key").read_bytes(), None))
+        cert = x509.load_pem_x509_certificate((d / "ca.crt").read_bytes())
+        try:
+            cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier)
+            return cert, serialization.load_pem_private_key((d / "ca.key").read_bytes(), None)
+        except x509.ExtensionNotFound:
+            # CA de versão anterior, sem identificador de chave: verificadores estritos recusam a cadeia.
+            # Recria (os celulares precisam instalar o ca.crt novo) e força um certificado de servidor novo.
+            for f in ("servidor.crt", "servidor.key", "servidor.ips"):
+                (d / f).unlink(missing_ok=True)
     chave = ec.generate_private_key(ec.SECP256R1())
     nome = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Gestao Industrial - CA local"),
                       x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Ferramenta de Gestao Industrial")])
@@ -54,6 +64,7 @@ def garantir_ca():
             .serial_number(x509.random_serial_number()).not_valid_before(agora - dt.timedelta(days=1))
             .not_valid_after(agora + dt.timedelta(days=3650))
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(chave.public_key()), critical=False)
             .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=True, crl_sign=True, content_commitment=False,
                                          key_encipherment=False, data_encipherment=False, key_agreement=False,
                                          encipher_only=False, decipher_only=False), critical=True)
@@ -75,10 +86,15 @@ def gerar_servidor(ips: list[str] | None = None) -> list[str]:
             .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)]))
             .issuer_name(ca_cert.subject).public_key(chave.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(agora - dt.timedelta(days=1))
-            .not_valid_after(agora + dt.timedelta(days=825))   # limite aceito pelos navegadores
+            .not_valid_after(agora + dt.timedelta(days=VALIDADE_DIAS))
             .add_extension(x509.SubjectAlternativeName(nomes), critical=False)
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
             .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=False, crl_sign=False,
+                                         content_commitment=False, key_encipherment=False, data_encipherment=False,
+                                         key_agreement=False, encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(chave.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_chave.public_key()), critical=False)
             .sign(ca_chave, hashes.SHA256()))
     d = caminhos.tls()
     _salvar_chave(chave, d / "servidor.key")
@@ -88,11 +104,13 @@ def gerar_servidor(ips: list[str] | None = None) -> list[str]:
 
 
 def garantir_servidor() -> list[str]:
-    """Gera o certificado do servidor se faltar ou se os IPs do computador mudaram."""
+    """Gera o certificado do servidor se faltar, se os IPs do computador mudaram ou se está perto de vencer."""
     d = caminhos.tls()
     atuais = ips_locais()
     if (d / "servidor.crt").exists() and (d / "servidor.ips").exists():
         gravados = (d / "servidor.ips").read_text(encoding="utf-8").split()
-        if set(atuais) <= set(gravados):
+        cert = x509.load_pem_x509_certificate((d / "servidor.crt").read_bytes())
+        resta = cert.not_valid_after_utc - dt.datetime.now(dt.timezone.utc)
+        if set(atuais) <= set(gravados) and resta > dt.timedelta(days=RENOVAR_COM_DIAS):
             return gravados
     return gerar_servidor(atuais)

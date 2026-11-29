@@ -42,7 +42,11 @@ fi
 chmod +x instalador/iniciar_mac_linux.sh
 
 echo
-read -r -p " Carregar o cenário de TREINAMENTO (dados fictícios) agora? [s/N] " resp || resp=""
+if [ -n "${GESTAO_SEM_PERGUNTAS:-}" ]; then
+    resp="s"
+else
+    read -r -p " Carregar o cenário de TREINAMENTO (dados fictícios) agora? [s/N] " resp || resp=""
+fi
 if [ "${resp:-N}" = "s" ] || [ "${resp:-N}" = "S" ]; then
     echo " Carregando o cenário fictício (cerca de 1 minuto)..."
     .venv/bin/python -m app.admin carregar-simulacao --usuario instalador || echo " O cenário não carregou. A ferramenta funciona mesmo assim."

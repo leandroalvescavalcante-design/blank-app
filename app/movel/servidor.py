@@ -19,6 +19,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from app.movel import acesso, caminhos
+from app.movel.caminhos import trocar
 
 PORTA_HTTPS = int(os.environ.get("GESTAO_PORTA_CELULAR", "8443"))
 PORTA_HTTP = int(os.environ.get("GESTAO_PORTA_CERTIFICADO", "8080"))
@@ -117,7 +118,7 @@ async def enviar(req: Request):
                                        "criado_no_celular": it.get("criado_em"),
                                        "recebido_em": datetime.now().isoformat(timespec="seconds")},
                                       ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, destino)
+            trocar(tmp, destino)
         recebidos.append(idc)
     return JSONResponse({"recebidos": recebidos, "recusados": recusados})
 
@@ -179,8 +180,20 @@ def app_http() -> Starlette:
     return Starlette(routes=[Route("/", pagina_ca), Route("/ca.crt", baixar_ca), Route("/app", para_https)])
 
 
+def _porta_ocupada(porta: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex(("127.0.0.1", porta)) == 0
+
+
 def main() -> None:
     import uvicorn
+
+    ocupadas = [p for p in (PORTA_HTTPS, PORTA_HTTP) if _porta_ocupada(p)]
+    if ocupadas:
+        # caso típico: a janela anterior foi fechada no X e o servidor ficou aberto. Ele continua atendendo.
+        print(f"O servidor do celular já está rodando (porta {ocupadas[0]} em uso). Nada a fazer.")
+        return
 
     from app.movel import certificado
     certificado.garantir_ca()

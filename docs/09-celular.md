@@ -43,7 +43,7 @@ Celular (PWA)  ──HTTPS 8443──▶  servidor do celular  ──arquivos─
 - A matrícula gravada no bruto vem da sessão, nunca do que o celular manda.
 - Investigação só é aceita de SUPERVISOR (conferido no servidor, não só na tela).
 - HTTPS obrigatório: o Chrome só libera modo offline, instalação e câmera em conexão segura. Como a rede da planta
-  não tem domínio público, a ferramenta cria uma **CA local** (10 anos) e um certificado do servidor (825 dias)
+  não tem domínio público, a ferramenta cria uma **CA local** (10 anos) e um certificado do servidor (397 dias, renovado sozinho ao abrir quando faltam 30 dias ou quando o IP muda)
   com os IPs do computador. A porta 8080 serve só a página para baixar o `ca.crt` (certificado público).
 
 ## Instalação
@@ -51,7 +51,9 @@ Celular (PWA)  ──HTTPS 8443──▶  servidor do celular  ──arquivos─
 **No computador (administrador), uma vez:**
 
 1. Abra a ferramenta pelo atalho de sempre: o servidor do celular sobe junto (janela minimizada no Windows).
-   No Windows, se aparecer o aviso do Firewall, permita em **Redes privadas**.
+   No Windows, o instalador oferece liberar o Firewall (pede administrador). Se pulou, rode
+   `instalador\liberar_firewall_windows.bat` (pede elevação sozinho) ou peça à TI para liberar as portas TCP
+   8443 e 8080 de entrada. Ele também remove o bloqueio criado se alguém clicou em "Cancelar" no aviso do Windows.
 2. Crie o PIN de cada pessoa (a matrícula precisa estar em `cad_colaborador`):
    `python -m app.admin definir-pin --matricula M001` (pede o PIN sem mostrar na tela).
 3. Anote o endereço mostrado na janela do servidor, por exemplo `http://192.168.0.10:8080`.
@@ -76,6 +78,16 @@ python -m app.movel.servidor                           # sobe o servidor do celu
 ```
 
 Portas: `GESTAO_PORTA_CELULAR` (padrão 8443) e `GESTAO_PORTA_CERTIFICADO` (padrão 8080).
+
+## Diagnóstico em campo (na ordem)
+
+| Sintoma no celular | Causa provável | O que fazer |
+|---|---|---|
+| `http://IP:8080` não abre | Firewall do Windows, rede Wi-Fi como "Pública", ou Wi-Fi com isolamento entre aparelhos (comum em rede de visitantes) | `liberar_firewall_windows.bat`; marcar a rede como Privada; pedir à TI a rede interna sem isolamento |
+| `8080` abre, `https://IP:8443` dá aviso de segurança | `ca.crt` não instalado como **Certificado de CA**, ou instalado o de uma versão anterior | instalar de novo o `ca.crt` baixado agora |
+| Entra, mas "Dados do computador de" fica antigo | a ferramenta está fechada no computador | abrir a ferramenta |
+| Envio fica em "no computador" | idem | idem, ou `python -m app.admin processar-celular` |
+| Janela do servidor diz "já está rodando" | a anterior foi fechada no X e continua atendendo | nada |
 
 ## Limites conhecidos (o que pode dar errado)
 

@@ -21,6 +21,7 @@ import pandas as pd
 
 from app import carga, consultas, metricas, transform
 from app.movel import caminhos
+from app.movel.caminhos import trocar
 
 FUNCOES_CONTAGEM = ("INVENTARIANTE", "CONFERENTE", "SUPERVISOR")
 
@@ -28,7 +29,7 @@ FUNCOES_CONTAGEM = ("INVENTARIANTE", "CONFERENTE", "SUPERVISOR")
 def _gravar_json(caminho, dados) -> None:
     tmp = caminho.with_suffix(".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, default=str), encoding="utf-8")
-    os.replace(tmp, caminho)  # troca atômica: o servidor nunca lê arquivo pela metade
+    trocar(tmp, caminho)
 
 
 def exportar_referencias(con) -> dict:

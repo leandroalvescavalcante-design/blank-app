@@ -34,7 +34,7 @@ python -m app.admin carregar-simulacao --usuario SEU_NOME     # cenário sintét
 streamlit run streamlit_app.py
 python -m app.movel.servidor                                   # app do celular (HTTPS 8443; certificado em http 8080)
 python -m app.admin definir-pin --matricula M001               # PIN de quem usa o celular
-python -m pytest tests                                         # 78 testes de mecânica
+python -m pytest tests                                         # 82 testes de mecânica
 python semantica/validar.py                                    # consistência da camada semântica
 python -m app.admin limpar-sinteticos --usuario SEU_NOME --confirmar   # antes de carregar dado real
 ```

@@ -198,3 +198,89 @@ def test_app_estatico_servido(cliente):
     assert "app.js" in cliente.get("/").text
     assert cliente.get("/sw.js").status_code == 200
     assert cliente.get("/manifest.webmanifest").json()["display"] == "standalone"
+
+
+def test_certificado_renova_perto_de_vencer_ou_com_ip_novo(monkeypatch):
+    from app.movel import certificado
+    monkeypatch.setattr(certificado, "ips_locais", lambda: ["127.0.0.1", "192.168.0.10"])
+    primeiro = certificado.garantir_servidor()
+    serial = lambda: certificado.x509.load_pem_x509_certificate(  # noqa: E731
+        (caminhos.tls() / "servidor.crt").read_bytes()).serial_number
+    s1 = serial()
+    certificado.garantir_servidor()
+    assert serial() == s1  # nada mudou: mantém
+    monkeypatch.setattr(certificado, "ips_locais", lambda: ["127.0.0.1", "192.168.0.99"])
+    assert "192.168.0.99" in certificado.garantir_servidor() and serial() != s1  # IP novo: regera
+    s2 = serial()
+    # perto de vencer: equivale a exigir mais folga do que o certificado ainda tem
+    monkeypatch.setattr(certificado, "RENOVAR_COM_DIAS", certificado.VALIDADE_DIAS + 1)
+    certificado.garantir_servidor()
+    assert serial() != s2  # faltando 10 dias: renova sozinho
+    assert primeiro
+
+
+def test_troca_de_arquivo_tenta_de_novo_se_o_windows_travar(tmp_path, monkeypatch):
+    import os as _os
+    chamadas = []
+    real = _os.replace
+
+    def travado(a, b):
+        chamadas.append(1)
+        if len(chamadas) < 3:
+            raise PermissionError("arquivo aberto por outro processo")
+        return real(a, b)
+    monkeypatch.setattr(caminhos.os, "replace", travado)
+    (tmp_path / "a.tmp").write_text("x")
+    caminhos.trocar(tmp_path / "a.tmp", tmp_path / "a.json")
+    assert (tmp_path / "a.json").read_text() == "x" and len(chamadas) == 3
+
+
+def test_cadeia_valida_em_verificacao_estrita():
+    """Python 3.13 (VERIFY_X509_STRICT), Android e Chrome recusam cadeia sem identificadores de chave."""
+    import ssl
+    import socket
+    import threading
+
+    from app.movel import certificado
+    certificado.garantir_ca()
+    certificado.gerar_servidor(["127.0.0.1"])
+    srv = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    srv.load_cert_chain(caminhos.tls() / "servidor.crt", caminhos.tls() / "servidor.key")
+    cli = ssl.create_default_context(cafile=str(caminhos.tls() / "ca.crt"))
+    cli.verify_flags |= getattr(ssl, "VERIFY_X509_STRICT", 0)
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        porta = s.getsockname()[1]
+
+        def aceitar():
+            c, _ = s.accept()
+            try:
+                srv.wrap_socket(c, server_side=True).close()
+            except ssl.SSLError:
+                c.close()
+        t = threading.Thread(target=aceitar)
+        t.start()
+        with socket.create_connection(("127.0.0.1", porta)) as c, cli.wrap_socket(c, server_hostname="localhost") as tls:
+            assert tls.version() in ("TLSv1.2", "TLSv1.3")
+        t.join()
+
+
+def test_ca_antiga_sem_identificador_e_recriada():
+    import datetime as dt
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from app.movel import certificado
+    d = caminhos.tls()
+    chave = ec.generate_private_key(ec.SECP256R1())
+    nome = certificado.x509.Name([certificado.x509.NameAttribute(certificado.NameOID.COMMON_NAME, "antiga")])
+    agora = dt.datetime.now(dt.timezone.utc)
+    velha = (certificado.x509.CertificateBuilder().subject_name(nome).issuer_name(nome).public_key(chave.public_key())
+             .serial_number(1).not_valid_before(agora).not_valid_after(agora + dt.timedelta(days=10))
+             .add_extension(certificado.x509.BasicConstraints(ca=True, path_length=0), critical=True)
+             .sign(chave, hashes.SHA256()))
+    (d / "ca.crt").write_bytes(velha.public_bytes(serialization.Encoding.PEM))
+    certificado._salvar_chave(chave, d / "ca.key")
+    nova, _ = certificado.garantir_ca()
+    assert nova.serial_number != 1
+    nova.extensions.get_extension_for_class(certificado.x509.SubjectKeyIdentifier)

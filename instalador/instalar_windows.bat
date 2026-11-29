@@ -70,9 +70,22 @@ echo  [4/4] Criando o atalho "Gestao Industrial" na area de trabalho...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Gestao Industrial.lnk')); $s.TargetPath='%~dp0iniciar_windows.bat'; $s.WorkingDirectory='%~dp0..'; $s.Save()" >nul 2>&1
 if errorlevel 1 echo        Nao foi possivel criar o atalho. Use instalador\iniciar_windows.bat.
 
+rem ---------------------------------------------------------- 5. celular: liberar no Firewall (pede administrador)
 echo.
+if defined GESTAO_SEM_PERGUNTAS goto :cenario
+choice /c SN /m " Liberar o app do CELULAR no Firewall do Windows agora (pede senha de administrador)"
+if errorlevel 2 (
+    echo        Depois, rode instalador\liberar_firewall_windows.bat ou peca a TI.
+    goto :cenario
+)
+call "%~dp0liberar_firewall_windows.bat"
+
+:cenario
+echo.
+if defined GESTAO_SEM_PERGUNTAS goto :carregar
 choice /c SN /m " Carregar o cenario de TREINAMENTO (dados ficticios) agora"
 if errorlevel 2 goto :pronto
+:carregar
 echo  Carregando o cenario ficticio (cerca de 1 minuto)...
 ".venv\Scripts\python.exe" -m app.admin carregar-simulacao --usuario instalador
 if errorlevel 1 echo  O cenario nao carregou. A ferramenta funciona mesmo assim.
@@ -92,5 +105,5 @@ echo  A instalacao NAO terminou. Copie as mensagens acima e envie ao administrad
 
 :fim
 echo.
-pause
+if not defined GESTAO_SEM_PERGUNTAS pause
 endlocal

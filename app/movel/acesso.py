@@ -11,7 +11,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import secrets
 import time
 
@@ -42,17 +41,21 @@ def definir_pin(matricula: str, pin: str) -> None:
     dados = _ler()
     sal = secrets.token_bytes(16)
     dados[matricula] = {"sal": sal.hex(), "hash": _hash(pin, sal), "criado": int(time.time())}
-    tmp = caminhos.acessos().with_suffix(".tmp")
-    tmp.write_text(json.dumps(dados, indent=1), encoding="utf-8")
-    os.replace(tmp, caminhos.acessos())
+    _gravar(dados)
 
 
 def remover(matricula: str) -> bool:
     dados = _ler()
     if dados.pop(matricula, None) is None:
         return False
-    caminhos.acessos().write_text(json.dumps(dados, indent=1), encoding="utf-8")
+    _gravar(dados)
     return True
+
+
+def _gravar(dados: dict) -> None:
+    tmp = caminhos.acessos().with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados, indent=1), encoding="utf-8")
+    caminhos.trocar(tmp, caminhos.acessos())
 
 
 def _segredo() -> bytes:

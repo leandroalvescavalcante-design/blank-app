@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from datetime import date
 
 import duckdb
@@ -116,7 +117,17 @@ def versionar(df: pd.DataFrame, medidas: list[str]) -> pd.DataFrame:
 
 # ----------------------------------------------------------------------------- reconstrução
 
+# Um único processo (a ferramenta) grava o banco, mas com várias threads: a de cada tela e o vigia do celular.
+# Duas reconstruções simultâneas dariam conflito de transação no DuckDB; a trava as enfileira.
+_trava_reconstrucao = threading.Lock()
+
+
 def reconstruir(con: duckdb.DuckDBPyConnection, empresa: str = EMPRESA_PADRAO) -> None:
+    with _trava_reconstrucao:
+        _reconstruir(con, empresa)
+
+
+def _reconstruir(con: duckdb.DuckDBPyConnection, empresa: str) -> None:
     spec = especificacao()
     refs = cadastros(con)
     mov = linhas_aceitas(con, "mov_estoque")
