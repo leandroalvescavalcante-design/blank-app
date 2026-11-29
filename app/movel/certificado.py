@@ -74,16 +74,25 @@ def garantir_ca():
     return cert, chave
 
 
+def _nome_dns(host: str) -> list[str]:
+    """O nome do computador entra no certificado só se for um nome DNS válido (o celular usa o IP de qualquer forma)."""
+    import re
+    h = host.strip().rstrip(".").lower()
+    ok = 0 < len(h) <= 253 and all(re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", p) for p in h.split("."))
+    return [h] if ok and h != "localhost" else []
+
+
 def gerar_servidor(ips: list[str] | None = None) -> list[str]:
     """(Re)gera o certificado do servidor para os IPs dados (padrão: os deste computador)."""
     ca_cert, ca_chave = garantir_ca()
     ips = ips or ips_locais()
-    host = socket.gethostname()
     chave = ec.generate_private_key(ec.SECP256R1())
     agora = dt.datetime.now(dt.timezone.utc)
-    nomes = [x509.DNSName("localhost"), x509.DNSName(host)] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ips]
+    nomes = [x509.DNSName(n) for n in ["localhost"] + _nome_dns(socket.gethostname())]
+    nomes += [x509.IPAddress(ipaddress.ip_address(i)) for i in ips]
     cert = (x509.CertificateBuilder()
-            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)]))
+            # nome fixo e curto: o nome do computador pode passar de 64 caracteres ou ter acento
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Gestao Industrial - celular")]))
             .issuer_name(ca_cert.subject).public_key(chave.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(agora - dt.timedelta(days=1))
             .not_valid_after(agora + dt.timedelta(days=VALIDADE_DIAS))

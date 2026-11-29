@@ -284,3 +284,10 @@ def test_ca_antiga_sem_identificador_e_recriada():
     nova, _ = certificado.garantir_ca()
     assert nova.serial_number != 1
     nova.extensions.get_extension_for_class(certificado.x509.SubjectKeyIdentifier)
+
+
+@pytest.mark.parametrize("host", ["mac-mini-" + "x" * 70 + ".local", "PC-JOÃO", "pc_estoque", "a" * 64])
+def test_certificado_com_nome_de_computador_ruim(monkeypatch, host):
+    from app.movel import certificado
+    monkeypatch.setattr(certificado.socket, "gethostname", lambda: host)
+    assert certificado.gerar_servidor(["127.0.0.1"]) == ["127.0.0.1"]
